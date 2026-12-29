@@ -27,8 +27,12 @@ function updateJarCounter() {
 
 function resizeCanvas() {
   const scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
   canvas.style.width = `${Math.floor(W * scale)}px`;
   canvas.style.height = `${Math.floor(H * scale)}px`;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
 window.addEventListener('resize', resizeCanvas);
@@ -152,6 +156,13 @@ function drawGerald(x, bob) {
   const gy = 230 + bob;
 
   ctx.save();
+
+  // Wobble aura
+  const auraAlpha = 0.12 + Math.abs(bob) * 0.02;
+  ctx.fillStyle = `rgba(246,201,107,${auraAlpha.toFixed(3)})`;
+  ctx.beginPath();
+  ctx.ellipse(gx, gy - 12, 70, 40, 0, 0, Math.PI * 2);
+  ctx.fill();
 
   // Shadow under feet
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
@@ -324,6 +335,12 @@ function drawJar(x, y) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(jarEntries).padStart(2, '0'), x, y + 40);
+
+  ctx.fillStyle = 'rgba(246,223,192,0.55)';
+  ctx.font = 'bold 10px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('JAR', x, y - 8);
 }
 
 function draw() {
@@ -344,7 +361,7 @@ function draw() {
   ctx.font = '13px ui-monospace, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('drag / tap / ← → to nudge Gerald', W / 2, 500);
+  ctx.fillText('drag, tap, or press ← → / A D to nudge Gerald', W / 2, 500);
 }
 
 function pointerToCanvasX(clientX) {
@@ -399,13 +416,18 @@ canvas.addEventListener('pointerup', stopDragging);
 canvas.addEventListener('pointercancel', stopDragging);
 
 window.addEventListener('keydown', (event) => {
-  if (document.activeElement !== canvas) return;
+  const isLeft = event.key === 'ArrowLeft' || event.key === 'a' || event.key === 'A';
+  const isRight = event.key === 'ArrowRight' || event.key === 'd' || event.key === 'D';
+  if (!isLeft && !isRight) return;
+
+  event.preventDefault();
+  if (document.activeElement !== canvas) {
+    canvas.focus({ preventScroll: true });
+  }
   const step = NUDGE_STEP;
-  if (event.key === 'ArrowLeft' || event.key === 'a' || event.key === 'A') {
-    event.preventDefault();
+  if (isLeft) {
     geraldX = clampGeraldX(geraldX - step);
-  } else if (event.key === 'ArrowRight' || event.key === 'd' || event.key === 'D') {
-    event.preventDefault();
+  } else {
     geraldX = clampGeraldX(geraldX + step);
   }
 });
