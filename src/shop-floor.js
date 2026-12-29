@@ -16,6 +16,10 @@ let geraldX = 480;
 let jarEntries = 0;
 let bobPhase = 0;
 let dragging = false;
+const NUDGE_STEP = 16;
+const DRAG_THRESHOLD = 6;
+let pointerDownClientX = 0;
+let pointerHasDragged = false;
 
 function updateJarCounter() {
   jarCounter.textContent = `Jar: ${jarEntries}`;
@@ -30,6 +34,8 @@ function resizeCanvas() {
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 updateJarCounter();
+canvas.focus({ preventScroll: true });
+window.addEventListener('load', () => canvas.focus({ preventScroll: true }));
 
 function roundRect(x, y, w, h, r) {
   ctx.beginPath();
@@ -261,6 +267,14 @@ function drawCashRegister(x, y) {
   }
 }
 
+function drawMoveZoneLabel() {
+  ctx.fillStyle = 'rgba(246,201,107,0.28)';
+  ctx.font = 'bold 13px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('NUDGE ZONE', (MOVE_MIN + MOVE_MAX) / 2, H - 70);
+}
+
 function drawMuseumSign() {
   ctx.fillStyle = '#3a2f28';
   ctx.fillRect(20, 108, 180, 40);
@@ -272,6 +286,22 @@ function drawMuseumSign() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('MUSEUM', 110, 128);
+}
+
+function drawMoveZone() {
+  const zoneLeft = MOVE_MIN - 8;
+  const zoneRight = MOVE_MAX + 8;
+  const zoneTop = FLOOR_Y + 4;
+  const zoneBottom = H - 16;
+
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  roundRect(zoneLeft, zoneTop, zoneRight - zoneLeft, zoneBottom - zoneTop, 10);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(246,201,107,0.16)';
+  ctx.lineWidth = 2;
+  roundRect(zoneLeft, zoneTop, zoneRight - zoneLeft, zoneBottom - zoneTop, 10);
+  ctx.stroke();
 }
 
 function drawJar(x, y) {
@@ -298,6 +328,8 @@ function drawJar(x, y) {
 
 function draw() {
   drawBackground();
+  drawMoveZone();
+  drawMoveZoneLabel();
   drawMuseumSign();
   drawShelfRack(40, SHELF_Y_TOP, 230);
   drawShelfRack(690, SHELF_Y_TOP, 230);
@@ -331,21 +363,34 @@ function moveGeraldToClientX(clientX) {
 canvas.addEventListener('pointerdown', (event) => {
   canvas.focus();
   dragging = true;
+  pointerHasDragged = false;
+  pointerDownClientX = event.clientX;
   if (canvas.setPointerCapture) {
     canvas.setPointerCapture(event.pointerId);
   }
-  moveGeraldToClientX(event.clientX);
 });
 
 canvas.addEventListener('pointermove', (event) => {
-  if (dragging) {
+  if (!dragging) return;
+  if (!pointerHasDragged && Math.abs(event.clientX - pointerDownClientX) > DRAG_THRESHOLD) {
+    pointerHasDragged = true;
+  }
+  if (pointerHasDragged) {
     moveGeraldToClientX(event.clientX);
   }
 });
 
 function stopDragging(event) {
+  if (dragging && !pointerHasDragged && event.pointerId !== undefined) {
+    const tapX = pointerToCanvasX(pointerDownClientX);
+    if (tapX < geraldX - 2) {
+      geraldX = clampGeraldX(geraldX - NUDGE_STEP);
+    } else if (tapX > geraldX + 2) {
+      geraldX = clampGeraldX(geraldX + NUDGE_STEP);
+    }
+  }
   dragging = false;
-  if (canvas.hasPointerCapture && canvas.hasPointerCapture(event.pointerId)) {
+  if (typeof event.pointerId === 'number' && canvas.hasPointerCapture && canvas.hasPointerCapture(event.pointerId)) {
     canvas.releasePointerCapture(event.pointerId);
   }
 }
@@ -354,7 +399,8 @@ canvas.addEventListener('pointerup', stopDragging);
 canvas.addEventListener('pointercancel', stopDragging);
 
 window.addEventListener('keydown', (event) => {
-  const step = 16;
+  if (document.activeElement !== canvas) return;
+  const step = NUDGE_STEP;
   if (event.key === 'ArrowLeft' || event.key === 'a' || event.key === 'A') {
     event.preventDefault();
     geraldX = clampGeraldX(geraldX - step);
